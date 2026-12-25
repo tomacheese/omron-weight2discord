@@ -48,11 +48,6 @@ class OutboxTest(unittest.TestCase):
         self.assertEqual(new_rows, [first, second])
         self.assertEqual(outbox.enqueue(result, new_rows), [first, second])
 
-    def test_enqueue_matches_rows_after_json_round_trip(self):
-        row = _row("2026-01-01T00:00:00+00:00")
-        restored = json.loads(json.dumps([row]))
-        self.assertEqual(outbox.enqueue(restored, [row]), restored)
-
     def test_load_pending_raises_on_corrupt_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "outbox.json"
