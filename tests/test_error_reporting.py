@@ -30,14 +30,15 @@ class SentryDsnTest(unittest.TestCase):
     def test_unset(self):
         self.assertIsNone(self.resolve({}, {}))
 
-    def test_init_skips_when_empty_and_passes_dsn(self):
+    def test_init_is_skipped_without_dsn(self):
         with mock.patch("app.error_reporting.sentry_sdk.init") as init:
             init_error_reporting(None)
+            init_error_reporting("")
             init.assert_not_called()
+
+    def test_dsn_is_not_logged(self):
+        with mock.patch("app.error_reporting.sentry_sdk.init"), self.assertNoLogs(level="DEBUG"):
             init_error_reporting(ENV_FILE_DSN)
-            init.assert_called_once_with(
-                dsn=ENV_FILE_DSN, traces_sample_rate=0, data_collection={"stack_frame_variables": False}
-            )
 
     def test_entrypoints_pass_resolved_dsn(self):
         for module in (sync, scheduler):

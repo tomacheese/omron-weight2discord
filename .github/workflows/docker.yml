@@ -96,10 +96,38 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" --jq 'any(.state == "approved" and any(.environments[]; .name == "fork-pr-build"))' | grep -qx true
 
-  docker-ci:
-    name: Docker CI
+  test:
+    name: Test
+    runs-on: ubuntu-latest
     needs: approval-gate
     if: always() && needs.approval-gate.result == 'success'
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # pull_request_target の既定は base 側なので PR の head を指定する
+          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || '' }}
+          allow-unsafe-pr-checkout: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository }}
+
+      # 公開する image と同じ Dockerfile で作った image の中でテストする
+      - name: Build image
+        run: docker build -t omron-test .
+
+      - name: Run tests
+        # tests が symlink だとホストの任意のディレクトリがマウントされるため拒否する
+        run: |
+          test ! -L tests
+          docker run --rm --network none -v "$PWD/tests:/app/tests:ro" omron-test python -m unittest discover -s tests -t .
+
+  docker-ci:
+    name: Docker CI
+    # test が失敗するとこの job は実行されず、必須チェック "Docker CI / Check finished Docker CI" が報告されない。
+    # docker.yml を変更する PR は pull_request と pull_request_target の両方が動くため、両方の Test を確認する。
+    needs: [approval-gate, test]
+    if: always() && needs.approval-gate.result == 'success' && needs.test.result == 'success'
     permissions:
       contents: write
       packages: write
